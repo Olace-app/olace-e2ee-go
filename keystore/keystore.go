@@ -97,6 +97,11 @@ func (s *osKeyringStore) Delete(account string) error {
 // libsecret / Keychain / wincred during normal daemon operation.
 func (s *osKeyringStore) Available() bool {
 	s.probeOnce.Do(func() {
+		// Some hosts cannot be probed without asking the person at the
+		// machine, which a background daemon must never do. See probeSafe.
+		if !probeSafe() {
+			return
+		}
 		const probeAccount = "olace-probe-keystore-available"
 		probe := []byte("probe")
 		if err := s.Set(probeAccount, probe); err != nil {
