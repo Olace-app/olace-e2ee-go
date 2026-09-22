@@ -43,8 +43,25 @@ import (
 // It looks for ANY keychain file rather than login.keychain-db alone: a
 // default keychain can legitimately be renamed, and refusing those hosts
 // would push a working Mac onto the weaker machine-id key for no reason.
-// Every uncertain case still answers false, which costs the machine-id
-// fallback and never a dialog -- the direction this must fail in.
+//
+// WHAT THIS DOES AND DOES NOT COVER, because the difference is where
+// someone would otherwise spend a day. The condition detected is exactly
+// "no keychain FILE under $HOME/Library/Keychains" -- nothing more. So:
+//
+//	redirected or empty HOME, no keychain files   caught, and measured above
+//	a keychain file present but CORRUPT           not caught, still possible
+//	a keychain file present but not the DEFAULT   not caught, still possible
+//
+// The last two pass this gate and can still reach the dialog. That is a
+// narrowing, not an elimination, and it is deliberately not called a fix
+// for "a broken keychain": this detects a MISSING one. Closing the rest
+// would mean asking Security what the default keychain is, which is the
+// question that raises the dialog in the first place.
+//
+// Within the condition it does test, every uncertain answer is false --
+// no HOME, an unreadable directory, no keychain files -- which costs the
+// machine-id fallback the package header already documents and never a
+// dialog. That is the direction this must fail in.
 func probeSafe() bool {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
