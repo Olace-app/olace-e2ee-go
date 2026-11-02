@@ -62,20 +62,10 @@ func (c *CryptoContext) Encrypt(payload map[string]any) (map[string]any, error) 
 		return nil, fmt.Errorf("marshal payload: %w", err)
 	}
 
-	block, err := aes.NewCipher(c.SessionKey)
+	ciphertext, tag, err := sealGCM(c.SessionKey, nonce, cleartext, aad)
 	if err != nil {
-		return nil, fmt.Errorf("create cipher: %w", err)
+		return nil, err
 	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("create GCM: %w", err)
-	}
-
-	// GCM Seal appends the tag to the ciphertext.
-	sealed := gcm.Seal(nil, nonce, cleartext, aad)
-	// Split ciphertext and tag (last 16 bytes).
-	ciphertext := sealed[:len(sealed)-gcm.Overhead()]
-	tag := sealed[len(sealed)-gcm.Overhead():]
 
 	return map[string]any{
 		"type":               "enc",
@@ -129,23 +119,9 @@ func (c *CryptoContext) Decrypt(envelope map[string]any) (map[string]any, error)
 	}
 	aad := []byte(fmt.Sprintf("%s|%d|%d", c.SessionID, seq, senderKeyVersion))
 
-	block, err := aes.NewCipher(c.SessionKey)
+	cleartext, err := openGCM(c.SessionKey, nonce, ciphertext, tag, aad)
 	if err != nil {
-		return nil, fmt.Errorf("create cipher: %w", err)
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("create GCM: %w", err)
-	}
-
-	// Rejoin ciphertext + tag for GCM Open.
-	sealed := make([]byte, len(ciphertext)+len(tag))
-	copy(sealed, ciphertext)
-	copy(sealed[len(ciphertext):], tag)
-
-	cleartext, err := gcm.Open(nil, nonce, sealed, aad)
-	if err != nil {
-		return nil, fmt.Errorf("decrypt: %w", err)
+		return nil, err
 	}
 
 	c.recvSeq.Store(seq)
@@ -155,6 +131,59 @@ func (c *CryptoContext) Decrypt(envelope map[string]any) (map[string]any, error)
 		return nil, fmt.Errorf("unmarshal decrypted payload: %w", err)
 	}
 	return result, nil
+}
+
+// gcmNonceSize and gcmTagSize are the only sizes the wire format allows.
+// They are checked before cipher.AEAD.Open, which panics on a nonce of
+// any other length: the envelope arrives before authentication, so a
+// malformed one must fail as an error, never crash the process.
+const (
+	gcmNonceSize = 12
+	gcmTagSize   = 16
+)
+
+func newGCM(key []byte) (cipher.AEAD, error) {
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, fmt.Errorf("create cipher: %w", err)
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, fmt.Errorf("create GCM: %w", err)
+	}
+	return gcm, nil
+}
+
+func sealGCM(key, nonce, cleartext, aad []byte) (ciphertext, tag []byte, err error) {
+	if len(nonce) != gcmNonceSize {
+		return nil, nil, fmt.Errorf("nonce must be %d bytes, got %d", gcmNonceSize, len(nonce))
+	}
+	gcm, err := newGCM(key)
+	if err != nil {
+		return nil, nil, err
+	}
+	sealed := gcm.Seal(nil, nonce, cleartext, aad)
+	return sealed[:len(sealed)-gcmTagSize], sealed[len(sealed)-gcmTagSize:], nil
+}
+
+func openGCM(key, nonce, ciphertext, tag, aad []byte) ([]byte, error) {
+	if len(nonce) != gcmNonceSize {
+		return nil, fmt.Errorf("decrypt: nonce must be %d bytes, got %d", gcmNonceSize, len(nonce))
+	}
+	if len(tag) != gcmTagSize {
+		return nil, fmt.Errorf("decrypt: tag must be %d bytes, got %d", gcmTagSize, len(tag))
+	}
+	gcm, err := newGCM(key)
+	if err != nil {
+		return nil, err
+	}
+	sealed := make([]byte, 0, len(ciphertext)+len(tag))
+	sealed = append(append(sealed, ciphertext...), tag...)
+	cleartext, err := gcm.Open(nil, nonce, sealed, aad)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt: %w", err)
+	}
+	return cleartext, nil
 }
 
 // --- Key derivation functions ---

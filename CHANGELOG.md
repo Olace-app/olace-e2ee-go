@@ -4,6 +4,19 @@ Wire compatibility rule: any change to wire bytes (salts, transcripts,
 AAD, envelope fields, key derivation) is a new minor version with a wire
 compatibility note here. Never a patch release.
 
+## v0.1.4
+
+- `CryptoContext.Decrypt` rejects a nonce that is not 12 bytes or a tag
+  that is not 16 bytes with an error. Before, a malformed envelope made
+  `cipher.AEAD.Open` panic, and the length check runs before
+  authentication, so anyone able to inject a frame into a session could
+  crash a consumer that does not recover panics. No wire change: every
+  envelope this library or its Dart mirror writes already uses those
+  sizes.
+- Project Wycheproof vectors (AES-256-GCM, X25519 including low-order
+  points, HKDF-SHA256, HMAC-SHA256) run against the primitives as this
+  package calls them.
+
 ## v0.1.3
 
 - `Available()` on macOS no longer runs its write probe when there is no

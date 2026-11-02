@@ -1,2 +1,5 @@
 Olace E2EE
 Copyright 2026 Pritam Chakraborty (Olace)
+
+This product includes test vectors from Project Wycheproof
+(https://github.com/C2SP/wycheproof), licensed under the Apache License 2.0.
