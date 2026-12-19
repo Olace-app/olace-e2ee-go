@@ -19,7 +19,7 @@ Session orchestration (reconnects, stream routing, metrics), backend registratio
 
 ## Versioning
 
-v0.x until Olace launch. Any change to wire bytes (salts, transcripts, AAD, envelope fields) is a new minor version with a wire compatibility note in [CHANGELOG.md](CHANGELOG.md), never a patch release.
+v0.x. Any change to wire bytes (salts, transcripts, AAD, envelope fields) is a new minor version with a wire compatibility note in [CHANGELOG.md](CHANGELOG.md), never a patch release.
 
 ## Security
 
